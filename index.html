@@ -44,6 +44,9 @@ canvas{width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px
 .g{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px;justify-items:center;text-align:center;background:var(--card)}
 .g img{width:90px;height:90px;object-fit:contain;background:#fff;border-radius:6px}
 .g b{font-size:20px}
+.g input.bn{font-size:13px;min-height:32px;padding:4px 6px;text-align:center}
+.g.pick{cursor:pointer}.g.pick:hover{border-color:var(--acc)}
+#ppages canvas{width:100%;height:auto;box-shadow:none;border:1px solid var(--line)}
 .g .up{min-height:34px;font-size:13px;padding:0 8px}
 .small{font-size:13px;color:var(--mut)}
 .modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:20;padding:16px}
@@ -59,6 +62,7 @@ canvas{width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.prev{position:static}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 </head>
 <body>
 <header>
@@ -84,12 +88,27 @@ canvas{width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px
   <div class="msg" id="msg" role="status"></div>
  </section>
  <section class="box lib">
+  <h2>Afbeeldingenbank</h2>
+  <p class="small" style="margin:-4px 0 10px">Bewaar hier afbeeldingen die je vaak gebruikt, bijvoorbeeld wandplaten uit een PDF-lesfiche. Open de PDF, klik op de bladzijde en knip de afbeelding eruit. Alles blijft bewaard in deze browser.</p>
+  <div class="acts" style="margin-bottom:10px"><input type="text" id="bname" placeholder="Naam, bv. wandplaat kern 1" style="max-width:260px"><label class="up">Afbeelding toevoegen<input type="file" id="bimg" accept="image/*"></label><label class="up">Uit PDF halen<input type="file" id="bpdf" accept="application/pdf"></label><input type="text" id="bsearch" placeholder="Zoeken…" style="max-width:200px"></div>
+  <div class="gal" id="bank"></div>
+ </section>
+ <section class="box lib">
   <h2>Klankgebaren</h2>
   <p class="small" style="margin:-4px 0 10px">Ontbreekt een gebaar of wil je een ander? Upload een afbeelding bij de klank. Eigen gebaren blijven bewaard in deze browser.</p>
   <div class="acts" style="margin-bottom:10px"><input type="text" id="newk" placeholder="Nieuwe klank, bv. oe" style="max-width:220px"><label class="up">Gebaar uploaden<input type="file" id="newf" accept="image/*"></label></div>
   <div class="gal" id="gal"></div>
  </section>
 </main>
+<div class="modal" id="pdfm" hidden role="dialog" aria-modal="true" aria-labelledby="ptitle"><div class="mbox">
+ <div class="acts"><h2 id="ptitle" style="flex:1">Kies een bladzijde</h2><button id="pclose">Sluiten</button></div>
+ <p class="small" id="pinfo" style="margin:-6px 0 0">Klik op de bladzijde met de afbeelding die je wilt bewaren.</p>
+ <div class="gal" id="ppages" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"></div>
+</div></div>
+<div class="modal" id="bankm" hidden role="dialog" aria-modal="true" aria-labelledby="btitle"><div class="mbox">
+ <div class="acts"><h2 id="btitle" style="flex:1">Kies een afbeelding</h2><input type="text" id="bmsearch" placeholder="Zoeken…" style="max-width:200px"><button id="bclose">Sluiten</button></div>
+ <div class="gal" id="bpick"></div>
+</div></div>
 <div class="modal" id="cropm" hidden role="dialog" aria-modal="true" aria-labelledby="ctitle"><div class="mbox">
  <h2 id="ctitle">Afbeelding bijsnijden</h2>
  <p class="small" style="margin:-6px 0 0">Sleep het kader om het te verplaatsen, of trek aan de bolletjes in de hoeken.</p>
@@ -209,7 +228,7 @@ cv.height=Math.round(cv.width/275*158);
 function renderList(){
  $('list').innerHTML=cards.map((c,i)=>{const miss=klanken(c.kl).filter(k=>!gest(k));
   return '<div class="item'+(i===sel?' sel':'')+'" data-i="'+i+'"><div class="row"><label class="f">Klank(en)<input type="text" data-f="kl" value="'+esc(c.kl)+'" placeholder="bv. m of i k"></label><label class="f">Doelwoord<input type="text" data-f="w" value="'+esc(c.w)+'" placeholder="bv. kim"></label></div>'+
-  '<div class="acts"><label class="up">'+(c.photo?'Andere foto':'Foto uploaden')+'<input type="file" accept="image/*" data-f="photo"></label>'+(c.photo?'<button data-a="crop">Bijsnijden</button>':'')+(i>0?'<button data-a="up">↑</button>':'')+'<button data-a="del">Verwijderen</button></div>'+
+  '<div class="acts"><label class="up">'+(c.photo?'Andere foto':'Foto uploaden')+'<input type="file" accept="image/*" data-f="photo"></label>'+'<button data-a="bank">Uit afbeeldingenbank</button>'+(c.photo?'<button data-a="crop">Bijsnijden</button>':'')+(i>0?'<button data-a="up">↑</button>':'')+'<button data-a="del">Verwijderen</button></div>'+
   (miss.length?'<div class="warn">Geen gebaar voor: '+miss.map(esc).join(', ')+'. Upload het onderaan bij Klankgebaren.</div>':'')+'</div>'}).join('');
 }
 $('list').addEventListener('focusin',e=>{const it=e.target.closest('.item');if(it&&+it.dataset.i!==sel){sel=+it.dataset.i;document.querySelectorAll('.item').forEach(x=>x.classList.toggle('sel',+x.dataset.i===sel));draw()}});
@@ -217,6 +236,7 @@ $('list').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it
  const a=e.target.closest('[data-a]')?.dataset.a;
  if(a==='del'){cards.splice(i,1);if(!cards.length)cards.push({kl:'',w:'',photo:null});sel=Math.min(sel,cards.length-1);saveCards();renderList();draw();return}
  if(a==='crop'){(async()=>{const c=cards[i];const out=await cropDialog(c.orig||c.photo,'photo','image/jpeg',1400);if(out){c.photo=out;sel=i;saveCards();renderList();draw()}})();return}
+ if(a==='bank'){(async()=>{const src=await pickBank();if(src){cards[i].photo=src;cards[i].orig=src;sel=i;saveCards();renderList();draw()}})();return}
  if(a==='up'){[cards[i-1],cards[i]]=[cards[i],cards[i-1]];sel=i-1;saveCards();renderList();draw();return}
  if(i!==sel){sel=i;document.querySelectorAll('.item').forEach(x=>x.classList.toggle('sel',+x.dataset.i===sel));draw()}});
 let t;
@@ -271,6 +291,51 @@ $('cok').addEventListener('click',()=>{const s=cropState,im=$('cimg');const k=im
  const sx=s.x*k,sy=s.y*k,sw=s.w*k,sh=s.h*k,sc=Math.min(1,s.max/Math.max(sw,sh));
  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*sc));c.height=Math.max(1,Math.round(sh*sc));const x=c.getContext('2d');
  if(s.type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);closeCrop(c.toDataURL(s.type,0.88))});
+// ---------- afbeeldingenbank (IndexedDB) ----------
+let dbp=null;
+function db(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('kg-bank',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+async function bankAll(){const d=await db();return new Promise((res,rej)=>{const q=d.transaction('items').objectStore('items').getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function bankPut(it){const d=await db();return new Promise((res,rej)=>{const t=d.transaction('items','readwrite');const q=t.objectStore('items').put(it);q.onsuccess=()=>res(q.result);t.onerror=()=>rej(t.error)})}
+async function bankDel(id){const d=await db();return new Promise((res,rej)=>{const t=d.transaction('items','readwrite');t.objectStore('items').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+let bankCache=[];
+async function renderBank(){try{bankCache=await bankAll()}catch(e){$('bank').innerHTML='<p class="small">De afbeeldingenbank werkt niet in deze browser.</p>';return}
+ const f=$('bsearch').value.trim().toLowerCase();const list=bankCache.filter(x=>!f||x.name.toLowerCase().includes(f));
+ $('bank').innerHTML=list.length?list.map(x=>'<div class="g"><img alt="" src="'+esc(x.src)+'"><input class="bn" type="text" data-id="'+x.id+'" value="'+esc(x.name)+'" aria-label="Naam"><button class="small" data-bdel="'+x.id+'">Verwijderen</button></div>').join(''):'<p class="small">'+(f?'Niets gevonden.':'Nog geen afbeeldingen. Voeg er een toe of haal ze uit een PDF.')+'</p>'}
+$('bsearch').addEventListener('input',renderBank);
+$('bank').addEventListener('change',async e=>{const id=+e.target.dataset.id;if(!id)return;const it=bankCache.find(x=>x.id===id);if(it){it.name=e.target.value.trim()||it.name;await bankPut(it)}});
+$('bank').addEventListener('click',async e=>{const id=+e.target.dataset.bdel;if(!id)return;await bankDel(id);renderBank()});
+let bankCount=0;
+async function addToBank(src){const name=$('bname').value.trim()||('Afbeelding '+(bankCache.length+1));try{await bankPut({name,src});$('bname').value='';await renderBank();msg('"'+name+'" bewaard in de afbeeldingenbank.')}catch(e){msg('Bewaren lukte niet (misschien is de opslag van deze browser vol).')}}
+$('bimg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let o;try{o=await readImg(f,2000,'image/jpeg')}catch(err){msg('Deze afbeelding kon niet gelezen worden.');return}const c=await cropDialog(o,'0','image/jpeg',1400);if(c)addToBank(c)});
+// pdf -> pages
+let pdfDoc=null;
+$('bpdf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(!window.pdfjsLib){msg('De PDF-lezer laadt nog even. Probeer zo opnieuw.');return}
+ try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf=await f.arrayBuffer();pdfDoc=await pdfjsLib.getDocument({data:buf}).promise}catch(err){msg('Deze PDF kon niet geopend worden.');return}
+ $('pdfm').hidden=false;$('ppages').innerHTML='';const n=Math.min(pdfDoc.numPages,60);$('pinfo').textContent='Klik op de bladzijde met de afbeelding die je wilt bewaren ('+pdfDoc.numPages+' bladzijden'+(pdfDoc.numPages>60?', de eerste 60 getoond':'')+').';
+ for(let p=1;p<=n;p++){const pg=await pdfDoc.getPage(p);const v=pg.getViewport({scale:1});const s=220/v.width;const vp=pg.getViewport({scale:s});
+  const cv2=document.createElement('canvas');cv2.width=Math.round(vp.width);cv2.height=Math.round(vp.height);
+  const box=document.createElement('div');box.className='g pick';box.tabIndex=0;box.dataset.p=p;box.append(cv2);const lb=document.createElement('span');lb.className='small';lb.textContent='Blz. '+p;box.append(lb);$('ppages').append(box);
+  await pg.render({canvasContext:cv2.getContext('2d'),viewport:vp}).promise;if($('pdfm').hidden)break}});
+async function openPage(p){const pg=await pdfDoc.getPage(p);const v=pg.getViewport({scale:1});const s=Math.min(3,2200/Math.max(v.width,v.height));const vp=pg.getViewport({scale:s});
+ const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;
+ $('pdfm').hidden=true;const out=await cropDialog(c.toDataURL('image/jpeg',0.9),'0','image/jpeg',1400);if(out)await addToBank(out);$('pdfm').hidden=false}
+$('ppages').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)openPage(+b.dataset.p)});
+$('ppages').addEventListener('keydown',e=>{const b=e.target.closest('[data-p]');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openPage(+b.dataset.p)}});
+$('pclose').addEventListener('click',()=>{$('pdfm').hidden=true});
+// picker
+let pickRes=null;
+async function pickBank(){try{bankCache=await bankAll()}catch(e){msg('De afbeeldingenbank werkt niet in deze browser.');return null}
+ if(!bankCache.length){msg('De afbeeldingenbank is nog leeg. Voeg onderaan eerst afbeeldingen toe.');return null}
+ $('bmsearch').value='';renderPick();$('bankm').hidden=false;return new Promise(r=>{pickRes=r})}
+function renderPick(){const f=$('bmsearch').value.trim().toLowerCase();$('bpick').innerHTML=bankCache.filter(x=>!f||x.name.toLowerCase().includes(f)).map(x=>'<div class="g pick" tabindex="0" data-pid="'+x.id+'"><img alt="" src="'+esc(x.src)+'"><span class="small">'+esc(x.name)+'</span></div>').join('')||'<p class="small">Niets gevonden.</p>'}
+function closePick(v){$('bankm').hidden=true;const r=pickRes;pickRes=null;if(r)r(v)}
+$('bmsearch').addEventListener('input',renderPick);
+$('bpick').addEventListener('click',e=>{const b=e.target.closest('[data-pid]');if(b)closePick(bankCache.find(x=>x.id===+b.dataset.pid)?.src||null)});
+$('bpick').addEventListener('keydown',e=>{const b=e.target.closest('[data-pid]');if(b&&e.key==='Enter')closePick(bankCache.find(x=>x.id===+b.dataset.pid)?.src||null)});
+$('bclose').addEventListener('click',()=>closePick(null));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('bankm').hidden)closePick(null);else if(!$('pdfm').hidden&&$('cropm').hidden)$('pdfm').hidden=true}});
 // pdf
 let dl=null;if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
 $('pdf').addEventListener('click',async()=>{
@@ -288,7 +353,7 @@ $('pdf').addEventListener('click',async()=>{
 });
 let inFrame=false;try{inFrame=window.top!==window.self}catch(e){inFrame=true}
 if(inFrame&&location.hostname.endsWith('github.io'))$('full').hidden=false;
-renderList();renderGal();draw();
+renderList();renderGal();renderBank();draw();
 }
 </script>
 </body>
