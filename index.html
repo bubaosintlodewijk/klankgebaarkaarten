@@ -91,6 +91,7 @@ canvas{width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px
   <h2>Afbeeldingenbank</h2>
   <p class="small" style="margin:-4px 0 10px">Bewaar hier afbeeldingen die je vaak gebruikt, bijvoorbeeld wandplaten uit een PDF-lesfiche. Open de PDF, klik op de bladzijde en knip de afbeelding eruit. Alles blijft bewaard in deze browser.</p>
   <div class="acts" style="margin-bottom:10px"><input type="text" id="bname" placeholder="Naam, bv. wandplaat kern 1" style="max-width:260px"><label class="up">Afbeelding toevoegen<input type="file" id="bimg" accept="image/*"></label><label class="up">Uit PDF halen<input type="file" id="bpdf" accept="application/pdf"></label><input type="text" id="bsearch" placeholder="Zoeken…" style="max-width:200px"></div>
+  <div class="acts" style="margin:-2px 0 10px"><button id="bexp">Bank opslaan als bestand</button><label class="up">Bank inladen<input type="file" id="bimp" accept=".json,application/json"></label><span class="small">Deel het bestand via SharePoint of Smartschool, zodat collega's dezelfde afbeeldingen krijgen.</span></div>
   <div class="gal" id="bank"></div>
  </section>
  <section class="box lib">
@@ -324,6 +325,21 @@ async function openPage(p){const pg=await pdfDoc.getPage(p);const v=pg.getViewpo
 $('ppages').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)openPage(+b.dataset.p)});
 $('ppages').addEventListener('keydown',e=>{const b=e.target.closest('[data-p]');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openPage(+b.dataset.p)}});
 $('pclose').addEventListener('click',()=>{$('pdfm').hidden=true});
+// export / import
+$('bexp').addEventListener('click',async()=>{let all;try{all=await bankAll()}catch(e){msg('De afbeeldingenbank werkt niet in deze browser.');return}
+ if(!all.length){msg('De afbeeldingenbank is nog leeg.');return}
+ const data=JSON.stringify({type:'klankgebaarkaarten-bank',versie:1,items:all.map(x=>({name:x.name,src:x.src}))});
+ const name='afbeeldingenbank.json';const blob=new Blob([data],{type:'application/json'});
+ if(dl){try{await dl.save({filename:name,data:blob});msg('Bank opgeslagen ('+all.length+' afbeeldingen).')}catch(e){msg(e&&e.code==='declined'?'Opslaan geannuleerd.':'Opslaan lukt hier niet. Open de pagina in je browser op een computer.')}}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Bank opgeslagen ('+all.length+' afbeeldingen).')}});
+$('bimp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ let d;try{d=JSON.parse(await f.text())}catch(err){msg('Dit bestand kon niet gelezen worden.');return}
+ const items=Array.isArray(d?.items)?d.items.filter(x=>x&&typeof x.src==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,/.test(x.src)):[];
+ if(!items.length){msg('In dit bestand staan geen afbeeldingen voor de bank.');return}
+ let have=[];try{have=await bankAll()}catch(err){msg('De afbeeldingenbank werkt niet in deze browser.');return}
+ const known=new Set(have.map(x=>x.src));let n=0;
+ for(const x of items){if(known.has(x.src))continue;try{await bankPut({name:String(x.name||'Afbeelding').slice(0,80),src:x.src});n++}catch(err){msg('Inladen gestopt: de opslag van deze browser is vol.');break}}
+ await renderBank();msg(n?n+' afbeelding'+(n>1?'en':'')+' ingeladen.':'Alle afbeeldingen uit dit bestand stonden al in je bank.')});
 // picker
 let pickRes=null;
 async function pickBank(){try{bankCache=await bankAll()}catch(e){msg('De afbeeldingenbank werkt niet in deze browser.');return null}
